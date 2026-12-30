@@ -1,0 +1,17 @@
+/build/
+/bin/
+/obj/
+.vs/
+*.exe
+*.pdb
+*.user
+*.zip
+*.log
+*.lnk
+*.url
+*.tsv
+stars.txt
+still
+.env*
+Thumbs.db
+Desktop.ini
