@@ -24,6 +24,8 @@ partial class Tide
         Hit(ui, 34, 32, 154, 49, Row(Sym("\uE72B", 19, white), Txt("回到书桌", 18, white, true)), () => Go(0), "返回  Esc");
         Hit(ui, 200, 32, 48, 48, Sym("\uE734", 20, white), () => Go(4), "收藏夹");
         Hit(ui, 260, 32, 48, 48, Sym("\uE721", 20, white), () => Go(5), "搜索  Ctrl + K");
+        if (room < 5)
+            Hit(ui, 320, 32, 164, 48, Row(Sym("\uE90F", 18, white), Txt("空间与清理", 17, white, true)), Maintain, "磁盘占用、清理建议和文件整理");
         if (room < 4)
         {
             for (int i = 1; i <= 3; i++)
@@ -82,7 +84,7 @@ partial class Tide
         }
         else
         {
-            Hit(body, 575, 34, 208, 45, Row(Sym("\uE8B7", 18, ink), Txt("整理与清理", 17, ink)), Maintain, "打开整理与清理", tint, white, 22, false);
+            Hit(body, 575, 34, 208, 45, Row(Sym("\uE8B7", 18, ink), Txt("空间与清理", 17, ink)), Maintain, "打开空间与清理", tint, white, 22, false);
             query = new TextBox
             {
                 FontSize = 21,
@@ -345,9 +347,9 @@ partial class Tide
             Go(6);
         });
         line(1, "登录时打开", "登录 Windows 后显示潮汐书桌，保留系统桌面。", File.Exists(Startup) ? "已开启" : "已关闭", SetLogin);
-        line(2, "窗口模式", "按 F11 在全屏和窗口之间切换。", WindowState == WindowState.Maximized ? "改用窗口" : "进入全屏", () =>
+        line(2, "窗口模式", "F11 切换工作区和小窗口，保留任务栏。", fitted ? "改用窗口" : "铺满工作区", () =>
         {
-            WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
+            Fit(!fitted);
             Go(6);
         });
         line(3, "静静看海", "隐藏时钟与入口，单击或按任意键回到书桌。", "去看海", () =>
@@ -355,7 +357,7 @@ partial class Tide
             Go(0);
             Quiet();
         });
-        line(4, "整理与清理", "预览归档、恢复原位置，或检查本机过期缓存。", "打开", Maintain);
+        line(4, "空间与清理", "查看磁盘占用、清理建议与归档记录。", "打开", Maintain);
         Put(body, Txt("1 / 2 / 3  进入房间       Ctrl + K  搜索       空格  看海       Esc  返回或最小化", 17, muted), 53, 641);
     }
 
@@ -392,6 +394,11 @@ partial class Tide
             throw new Exception("View");
         var care = new CareWindow(new Storage(DataDir, DataDir, DataDir, DataDir, DataDir));
         care.Close();
+        var space = new SpaceWindow(() => new Storage(DataDir, DataDir, DataDir, DataDir, DataDir), DataDir);
+        space.Close();
+        Fit(true);
+        if (WindowState != WindowState.Normal || Top + Height > SystemParameters.WorkArea.Bottom + 1)
+            throw new Exception("Work area");
         File.WriteAllText(StateFile("interface.ok"), "PASS");
     }
 }

@@ -94,6 +94,35 @@ class StorageTests
             fake.Cache = true;
             Check(!engine.Apply(fake) && File.Exists(file), "a document never becomes cache");
             Check(!Storage.Plain(@"\\server\share\thing.tmp"), "skip network roots");
+            var drive = Path.Combine(test, "drive");
+            var setup = Make(Path.Combine(drive, "DemoSetup.exe"), "123456");
+            Old(setup);
+            Make(Path.Combine(drive, "child", "sample.bin"), "1234");
+            Make(Path.Combine(drive, "current.msi"), "12");
+            var scan = new DriveScan(drive);
+            var token = System.Threading.CancellationToken.None;
+            scan.Scan(token);
+            Check(scan.Done && scan.Error == "" && scan.Count == 3 && scan.Seen == 12, "disk totals");
+            var top = scan.Contents(scan.Tree, drive, token);
+            Check(top.Count == 3 && top.Sum(item => item.Bytes) == scan.Seen, "root with direct files");
+            var child = top.Single(item => item.Folder != null);
+            Check(scan.Contents(child.Folder, child.Path, token).Single().Bytes == 4, "folder navigation");
+            Check(scan.Advice.Count == 1 && scan.Advice[0].Path == setup && File.Exists(setup), "review only old installer");
+            Check(scan.Largest.Max(item => item.Bytes) == 6, "largest file");
+            Directory.Move(child.Path, Path.Combine(drive, "moved"));
+            bool rejected = false;
+            try
+            {
+                scan.Contents(child.Folder, child.Path, token);
+            }
+            catch (IOException)
+            {
+                rejected = true;
+            }
+            Check(rejected, "stale folder rejected");
+            var stopped = new DriveScan(drive);
+            stopped.Scan(new System.Threading.CancellationToken(true));
+            Check(stopped.Done && stopped.Error != "" && stopped.Count == 0, "scan cancellation");
             Console.WriteLine(passed + " checks passed");
             return 0;
         }

@@ -14,7 +14,7 @@ partial class Tide
     {
         if (testing)
             return;
-        new CareWindow(new Storage(Desk, Down, Pics, Local, DataDir))
+        new SpaceWindow(() => new Storage(Desk, Down, Pics, Local, DataDir), Desk, Down)
         {
             Owner = this
         }.ShowDialog();
@@ -80,7 +80,8 @@ internal sealed class CareWindow : Window
         };
     }
 
-    internal CareWindow(Storage storage)
+    internal bool Changed;
+    internal CareWindow(Storage storage, int initial = 0)
     {
         store = storage;
         Title = "TideDesk  ·  整理与清理";
@@ -98,7 +99,7 @@ internal sealed class CareWindow : Window
             Margin = new Thickness(22)
         };
         Content = content;
-        var header = Label("整理与清理");
+        var header = Label(new[] { "整理文件", "撤销归档", "检查过期缓存" }[initial]);
         header.FontSize = 26;
         header.FontWeight = FontWeights.Bold;
         panel.Children.Add(header);
@@ -124,7 +125,7 @@ internal sealed class CareWindow : Window
         apply = ButtonFor("处理所选项", Run);
         apply.Background = new SolidColorBrush(Color.FromRgb(18, 107, 112));
         apply.Foreground = Brushes.White;
-        var bottom = Line(apply, ButtonFor("返回", () => Close()), Label("仅处理勾选项。执行前会再次确认。"));
+        var bottom = Line(apply, ButtonFor("返回", () => Close()), Label("勾选左侧复选框，再点左下角按钮。执行前还会确认。"));
         DockPanel.SetDock(bottom, Dock.Bottom);
         content.Children.Add(bottom);
         list.AutoGenerateColumns = false;
@@ -168,9 +169,22 @@ internal sealed class CareWindow : Window
         }
 
         )
-            box.Click += (s, e) => Reset();
-        mode.SelectionChanged += (s, e) => Reset();
-        mode.SelectedIndex = 0;
+            box.Click += (s, e) => Preview();
+        mode.SelectionChanged += (s, e) =>
+        {
+            header.Text = new[]
+            {
+                "整理文件",
+                "撤销归档",
+                "检查过期缓存"
+            }[mode.SelectedIndex];
+            if (IsLoaded)
+                Preview();
+            else
+                Reset();
+        };
+        mode.SelectedIndex = initial;
+        Loaded += (s, e) => Preview();
         Closing += (s, e) =>
         {
             if (busy)
@@ -182,7 +196,7 @@ internal sealed class CareWindow : Window
     {
         list.ItemsSource = null;
         rows.Clear();
-        summary.Text = "先扫描，再勾选要处理的文件。";
+        summary.Text = "勾选要处理的文件，再点左下角按钮。";
         int n = mode.SelectedIndex;
         foreach (var c in new[]
         {
@@ -197,7 +211,7 @@ internal sealed class CareWindow : Window
         {
             "按类型移到各目录下的「TideDesk 归档」。只整理顶层散文件，保留原名、快捷方式和已有文件夹。同步盘上的移动可能同步到其他设备。",
             "只恢复由本应用归档、内容校验通过且原位置空闲的文件。清理缓存不能在这里撤销。",
-            "只列出超过 14 天未创建、修改或访问的指定缓存。使用 Windows 回收站，锁定文件会跳过。请留意系统关于永久删除的警告。"
+            "仅列出超过 14 天未使用的临时文件、崩溃转储、npm 日志和 C++ 缓存。移入回收站后仍占空间，清空前请核实。"
         }[n];
         apply.Content = new[]
         {
@@ -205,6 +219,7 @@ internal sealed class CareWindow : Window
             "恢复所选",
             "移入回收站"
         }[n];
+        list.Columns[4].Visibility = n == 2 ? Visibility.Collapsed : Visibility.Visible;
         apply.IsEnabled = false;
     }
 
@@ -234,6 +249,17 @@ internal sealed class CareWindow : Window
         {
             rows = await Task.Run(() => n == 0 ? store.Organize(a, b, c) : n == 1 ? store.Restore() : store.Clean());
             list.ItemsSource = rows;
+            if (rows.Count == 0)
+            {
+                summary.Text = new[]
+                {
+                    "当前范围没有可归档的散文件",
+                    "暂无可恢复记录",
+                    "未找到符合条件的过期缓存"
+                }[n];
+                return;
+            }
+
             summary.Text = String.Format("候选 {0} 项 · {1}    跳过 {2} 项", rows.Count, Storage.Size(rows.Sum(r => r.Bytes)), store.Skipped);
         }
         catch (Exception ex)
@@ -284,6 +310,7 @@ internal sealed class CareWindow : Window
                     await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.Background);
             }
 
+            Changed |= chosen.Length > failed.Count;
             rows = failed;
             list.ItemsSource = rows;
             Mark(false);

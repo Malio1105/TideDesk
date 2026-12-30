@@ -12,9 +12,9 @@ foreach($n in 'hero','Library','Studio','Dusk'){Copy-Item -LiteralPath "art\$n.p
 Build-Tide 'MakeIcon' @('src\Icon.cs') @()
 Push-Location -LiteralPath build
 try{& .\MakeIcon.exe;if($LASTEXITCODE -ne 0){throw 'Icon generation failed'}}finally{Pop-Location}
-Build-Tide 'TideDesk' @('src\Tide.cs','src\Catalog.cs','src\Rooms.cs','src\Storage.cs','src\Maintenance.cs') @('/target:winexe','/win32icon:build\Tide.ico')
+Build-Tide 'TideDesk' @('src\Tide.cs','src\Catalog.cs','src\Rooms.cs','src\Storage.cs','src\Maintenance.cs','src\Disk.cs','src\Space.cs') @('/target:winexe','/win32icon:build\Tide.ico')
 if($Test){
- Build-Tide 'StorageTests' @('src\Storage.cs','tests\StorageTests.cs') @()
+ Build-Tide 'StorageTests' @('src\Storage.cs','src\Disk.cs','tests\StorageTests.cs') @()
  & .\build\StorageTests.exe
  if($LASTEXITCODE -ne 0){throw 'Storage tests failed'}
  $process=Start-Process -FilePath "$PSScriptRoot\build\TideDesk.exe" -ArgumentList '--check' -WindowStyle Hidden -Wait -PassThru

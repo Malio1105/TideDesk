@@ -357,10 +357,13 @@ partial class Tide
             info.UseShellExecute = true;
             if (File.Exists(e.Path))
                 info.WorkingDirectory = IO.GetDirectoryName(e.Path);
+            WindowState = WindowState.Minimized;
             Process.Start(info);
         }
         catch (Exception ex)
         {
+            WindowState = WindowState.Normal;
+            Activate();
             Toast("未能打开  " + e.Name + "  ·  " + ex.Message);
         }
     }

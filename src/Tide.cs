@@ -291,22 +291,82 @@ partial class Tide : Window
         return i;
     }
 
+    [StructLayout(LayoutKind.Sequential)]
+    struct AppBar
+    {
+        public int Size;
+        public IntPtr Window;
+        public int Callback, Edge, X, Y, R, B;
+        public IntPtr Data;
+    }
+
+    [DllImport("shell32.dll")]
+    static extern UIntPtr SHAppBarMessage(int message, ref AppBar bar);
+    bool fitted = true;
+    void Fit(bool fit)
+    {
+        fitted = fit;
+        var w = SystemParameters.WorkArea;
+        // With auto-hide, WorkArea covers the entire monitor. Keep the shell activation edge exposed.
+        if (fit && w.Height >= SystemParameters.PrimaryScreenHeight - 0.5 && w.Width >= SystemParameters.PrimaryScreenWidth - 0.5)
+        {
+            var bar = new AppBar();
+            bar.Size = Marshal.SizeOf(bar);
+            bar.Edge = 3;
+            SHAppBarMessage(5, ref bar);
+            if (bar.Edge == 0)
+            {
+                w.X += 3;
+                w.Width -= 3;
+            }
+            else if (bar.Edge == 1)
+            {
+                w.Y += 3;
+                w.Height -= 3;
+            }
+            else if (bar.Edge == 2)
+                w.Width -= 3;
+            else
+                w.Height -= 3;
+        }
+
+        Width = fit ? w.Width : Math.Min(1280, w.Width * .87);
+        Height = fit ? w.Height : Math.Min(720, w.Height * .87);
+        Left = w.Left + (w.Width - Width) / 2;
+        Top = w.Top + (w.Height - Height) / 2;
+    }
+
     Tide()
     {
         Title = "潮汐书桌 · TideDesk";
         Background = B("#154E68");
         WindowStyle = WindowStyle.None;
         ResizeMode = ResizeMode.NoResize;
-        WindowStartupLocation = WindowStartupLocation.CenterScreen;
+        WindowStartupLocation = WindowStartupLocation.Manual;
         Width = Math.Min(1280, SystemParameters.WorkArea.Width * .9);
         Height = Math.Min(720, SystemParameters.WorkArea.Height * .9);
         MouseLeftButtonDown += (sender, eventArgs) =>
         {
-            if (!eventArgs.Handled && WindowState == WindowState.Normal && eventArgs.GetPosition(this).Y < 68 && eventArgs.LeftButton == MouseButtonState.Pressed)
+            if (!fitted && !eventArgs.Handled && WindowState == WindowState.Normal && eventArgs.GetPosition(this).Y < 68 && eventArgs.LeftButton == MouseButtonState.Pressed)
                 DragMove();
         };
         if (!testing)
-            WindowState = WindowState.Maximized;
+        {
+            Fit(true);
+            System.ComponentModel.PropertyChangedEventHandler sync = (s, e) =>
+            {
+                if (e.PropertyName == "WorkArea" && fitted && WindowState == WindowState.Normal)
+                    Fit(true);
+            };
+            SystemParameters.StaticPropertyChanged += sync;
+            Closed += (s, e) => SystemParameters.StaticPropertyChanged -= sync;
+            StateChanged += (s, e) =>
+            {
+                if (fitted && WindowState == WindowState.Normal)
+                    Fit(true);
+            };
+        }
+
         TextOptions.SetTextFormattingMode(this, TextFormattingMode.Ideal);
         var names = new[]
         {
@@ -544,7 +604,8 @@ partial class Tide : Window
             };
         }
 
-        Hit(ui, 34, 813, 159, 48, Row(Sym("\uE90F", 20, white), Txt("整理与清理", 17, white, true)), Maintain, "预览、归档、撤销与缓存清理");
+        Hit(ui, 34, 813, 184, 48, Row(Sym("\uE90F", 20, white), Txt("空间与清理", 17, white, true)), Maintain, "磁盘占用、清理建议和文件整理");
+        Hit(ui, 1374, 813, 134, 48, Row(Sym("\uE782", 18, white), Txt("Windows", 16, white, true)), () => WindowState = WindowState.Minimized, "收起书桌，回到 Windows");
         Hit(ui, 1518, 813, 48, 48, Sym("\uE890", 22, white), Quiet, "隐藏界面，单击画面恢复  Space");
     }
 
@@ -566,7 +627,7 @@ partial class Tide : Window
         }
         else if (e.Key == Key.F11)
         {
-            WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
+            Fit(!fitted);
             if (room == 6)
                 Go(6);
         }
